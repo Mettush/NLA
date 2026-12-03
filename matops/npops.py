@@ -666,17 +666,35 @@ def solve_tridiagonal(L, M, U, b, tol=10e-10):
     Current implementation requires the entries of M to be all non-zero.
     #FIXME Future work should add pivoting to allow for non-zero entries in M
     """
-    L = np.asarray(L, dtype=float)
-    U = np.asarray(U, dtype=float)
-    M = np.array(M, dtype=float)
-    x = np.array(b, dtype=float)
-    
+    L, M, U, x = map(lambda a: np.array(a, dtype=float), (L, M, U, b))
+
     n = M.shape[0]
 
     # Forward step, eliminate sub-diagonal entries
-    for i in range(n):
-        if M[i] < tol:
+    for i in range(n - 1):
+        if abs(M[i]) < tol:
             raise ValueError("Zero-like entries detected in M, unable to proceed with current implementation")
-        
 
-    return L
+        # normalize row i
+        U[i] = U[i] / M[i]
+        x[i] = x[i] / M[i]
+        M[i] = 1
+
+        # row i+1 -= L[i] * row i
+        M[i + 1] = M[i + 1] - L[i] * U[i]
+        x[i + 1] = x[i + 1] - L[i] * x[i]
+        L[i] = 0
+
+    # Last row has no U entry, but it still needs to be normalized
+    if abs(M[n - 1]) < tol:
+        raise ValueError("Zero-like entries detected in M, unable to proceed with current implementation")
+    x[n - 1] = x[n - 1] / M[n - 1]
+    M[n - 1] = 1
+
+    # Backward step, eliminate super-diagonal entries
+    for i in range(n - 2, -1, -1):
+        # row i -= U[i] * row i+1
+        x[i] = x[i] - U[i] * x[i + 1]
+        U[i] = 0
+
+    return x
