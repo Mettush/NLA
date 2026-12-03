@@ -269,3 +269,13 @@ def wide_lower_triangular_solver(L, b, tol=1e-10):
             x[k][0] = residual / L[k][k]
 
     return x
+
+
+def solve_tridiagonal(T, b, tol=1e-10):
+    """Solve the system Tx = b where T is assumed to be a square tridiagonal matrix
+
+    T - nxn list of lists
+    b - nx1 column vectoe, i.e. [[b1], [b2], ..., [bn]]
+    Returns x as a nx1 column vector
+    Raises ValueError if system is inconsistent
+    """
