@@ -8,8 +8,6 @@ This library is a side effect from my journey in Professor Jianliang's class on 
 THINGS TO DO:
     * givens_rotator needs to be implemented
     * solve_tridiagonal needs to be implemented
-
-go crazy go stupid ahhhhh
 """
 
 import numpy as np
@@ -86,9 +84,12 @@ def matmul_tridiagonal_rows(L, M, U, B):
     needed on the caller's side. A 1D B is treated as a single column.
     """
 
-    assert L.shape[1] == B.shape[0], "Incompatible dimensions"
+    assert L.shape[1] == M.shape[1] == U.shape[1] == B.shape[0], "Incompatible dimensions"
 
     B = np.asarray(B)
+    C = unsqueeze(M) * B
+    C[1:]  += unsqueeze(L) * B[:-1]
+    C[:-1] += unsqueeze(U) * B[1:]
     
 
 def transpose(M):
