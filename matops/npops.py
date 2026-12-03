@@ -8,6 +8,7 @@ This library is a side effect from my journey in Professor Jianliang's class on 
 THINGS TO DO:
     * givens_rotator needs to be implemented
     * solve_tridiagonal needs to be implemented
+    * pivoting for solve_tridiagonal (so M can contain zero-like entries) needs to be implemented
 """
 
 import numpy as np
@@ -84,13 +85,14 @@ def matmul_tridiagonal_rows(L, M, U, B):
     needed on the caller's side. A 1D B is treated as a single column.
     """
 
-    assert L.shape[1] == M.shape[1] == U.shape[1] == B.shape[0], "Incompatible dimensions"
-
     B = np.asarray(B)
-    C = unsqueeze(M) * B
-    C[1:]  += unsqueeze(L) * B[:-1]
-    C[:-1] += unsqueeze(U) * B[1:]
-    
+    shape = (-1,) + (1,) * (B.ndim - 1) # either (-1,1) or (-1,), the latter will leave vec as is and the former wraps vec entries
+    L, M, U = (np.asarray(x).reshape(shape) for x in (L, M, U)) # does the reshaping
+
+    C = (M * B).astype(np.result_type(L, M, U, B), copy=False) # allows the handling of complex data type
+    C[1:] += L * B[:-1] # broadcasting
+    C[:-1] += U * B[1:]
+    return C
 
 def transpose(M):
     """Transpose of a matrix.
@@ -635,7 +637,7 @@ def wide_lower_triangular_solver(L, b, tol=1e-10):
 
     return x
 
-def solve_tridiagonal(L, M, U, b, tol=1e-10):
+def solve_tridiagonal(L, M, U, b, tol=10e-10):
     """Solve Tx = b, where T is a square tridiagonal matrix.
 
     Parameters
@@ -648,8 +650,6 @@ def solve_tridiagonal(L, M, U, b, tol=1e-10):
         Super-diagonal: U[i] = T[i, i+1]
     b : array_like, shape (n, 1)
         Right-hand side, as a column vector.
-    tol : float, default 1e-10
-        FIXME: decide what this threshold applies to (e.g. pivots).
 
     Returns
     -------
@@ -663,7 +663,20 @@ def solve_tridiagonal(L, M, U, b, tol=1e-10):
 
     Notes
     -----
-    FIXME: not yet implemented. The conventions for L, M, U match
-    matmul_tridiagonal_rows, so T @ x should reproduce b.
+    Current implementation requires the entries of M to be all non-zero.
+    #FIXME Future work should add pivoting to allow for non-zero entries in M
     """
-    pass
+    L = np.asarray(L, dtype=float)
+    U = np.asarray(U, dtype=float)
+    M = np.array(M, dtype=float)
+    x = np.array(b, dtype=float)
+    
+    n = M.shape[0]
+
+    # Forward step, eliminate sub-diagonal entries
+    for i in range(n):
+        if M[i] < tol:
+            raise ValueError("Zero-like entries detected in M, unable to proceed with current implementation")
+        
+
+    return L
