@@ -29,49 +29,159 @@ import numpy as np
 ###################################
 
 def matmul_rows(A, B):
-    """Matrix multiplication of A (m x p) and B (p x n)."""
+    """Matrix product of A and B.
+
+    Parameters
+    ----------
+    A : ndarray, shape (m, p)
+    B : ndarray, shape (p, n)
+
+    Returns
+    -------
+    ndarray, shape (m, n)
+        The product A @ B.
+
+    Raises
+    ------
+    AssertionError
+        If the inner dimensions do not match (A.shape[1] != B.shape[0]).
+    """
     assert A.shape[1] == B.shape[0], "Incompatible dimensions"
     return A @ B
 
 def matmul_tridiagonal_rows(L, M, U, B):
-    """Compute T @ B where T is tridiagonal.
-    
-    L: (n-1,) sub-diagonal      (T[i+1, i])
-    M: (n,) main diagonal       (T[i,i])
-    U: (n-1) super-diagonal     (T[i,i+1])
+    """Compute T @ B, where T is the n x n tridiagonal matrix defined by
+    its three diagonals.
 
-    it is completely unambiguous what L,M,U are therefore
-    if the user didn't unsqueeze these vectors,
-    we will do it for them.
+    The matrix T is never built, so the cost is O(n * m) rather than
+    O(n^2 * m).
+
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal:   L[i] = T[i+1, i]
+    M : array_like, shape (n,)
+        Main diagonal:  M[i] = T[i, i]
+    U : array_like, shape (n-1,)
+        Super-diagonal: U[i] = T[i, i+1]
+    B : array_like, shape (n,) or (n, m)
+        The tridiagonal matrix acts on axis 0 of B.
+
+    Returns
+    -------
+    ndarray, same shape as B
+        Row i of the result is
+        L[i-1] * B[i-1] + M[i] * B[i] + U[i] * B[i+1],
+        with terms that fall outside the matrix omitted.
+
+    Raises
+    ------
+    ValueError
+        If the lengths of L, M, U, and B are inconsistent.
+
+    Notes
+    -----
+    L, M, and U are plain 1D vectors; each holds one value per row of B,
+    so there is only one sensible way to apply them and no reshaping is
+    needed on the caller's side. A 1D B is treated as a single column.
     """
+
     assert L.shape[1] == B.shape[0], "Incompatible dimensions"
 
     B = np.asarray(B)
     
 
 def transpose(M):
-    """Transpose of M where M is a numpy matrix"""
+    """Transpose of a matrix.
+
+    Parameters
+    ----------
+    M : ndarray, shape (m, n)
+
+    Returns
+    -------
+    ndarray, shape (n, m)
+        A view of M with its axes swapped (no data is copied).
+    """
     return M.T
 
 def dot(u, v):
-    """Dot product of two vectors of the same dimension. u and v are numpy vectors."""
+    """Dot product of two vectors.
+
+    Parameters
+    ----------
+    u : ndarray, shape (n,)
+    v : ndarray, shape (n,)
+
+    Returns
+    -------
+    scalar
+        sum(u[i] * v[i]).
+
+    Raises
+    ------
+    AssertionError
+        If u and v do not have the same shape.
+    """
 
     assert u.shape == v.shape, "Vectors must be of same dimension"
     return np.sum(u * v)
 
 def add(u, v):
-    """Add two vectors of the same dimension. u and v are numpy vectors."""
+    """Add two vectors element-wise.
+
+    Parameters
+    ----------
+    u : ndarray, shape (n,)
+    v : ndarray, shape (n,)
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The sum u + v.
+
+    Raises
+    ------
+    AssertionError
+        If u and v do not have the same shape.
+    """
 
     assert u.shape == v.shape, "Vectors must be of same dimension"
     return u + v
 
 def scalar_multiply(c, v):
-    """Multiply a scalar by a vector. c is a constant and v is a numpy vector."""
+    """Multiply a vector by a scalar.
+
+    Parameters
+    ----------
+    c : scalar
+    v : ndarray, shape (n,)
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The vector c * v.
+    """
 
     return c * v
 
 def sign(x):
-    """Returns the sign of the first element of a vector. x is a numpy vector"""
+    """Sign of the first element of a vector.
+
+    Parameters
+    ----------
+    x : ndarray, shape (n,)
+
+    Returns
+    -------
+    int
+        +1 if x[0] >= 0, otherwise -1.
+
+    Notes
+    -----
+    Unlike np.sign, this returns +1 (not 0) when x[0] == 0. That is the
+    convention needed when choosing the sign of a Householder reflector.
+    """
     if x[0] >= 0:
         return 1
     return -1
@@ -79,14 +189,50 @@ def sign(x):
 ### HELPER FUNCTIONS ###
 
 def unsqueeze(x, dim=0):
-    """Insert a size-1 axis at position `dim` (like torch.unsqueeze)."""
+    """Insert a size-1 axis at position `dim` (like torch.unsqueeze).
+
+    Parameters
+    ----------
+    x : array_like
+        Input array with k dimensions.
+    dim : int, default 0
+        Position the new axis will occupy in the result. Valid range is
+        -(k+1) to k; negative values count from the end, so -1 appends
+        the new axis last.
+
+    Returns
+    -------
+    ndarray, with k+1 dimensions
+        x with a new axis of length 1 at position `dim`.
+
+    Examples
+    --------
+    >>> v = np.array([1, 1, 2])      # shape (3,)
+    >>> unsqueeze(v, 0).shape        # row vector
+    (1, 3)
+    >>> unsqueeze(v, 1).shape        # column vector
+    (3, 1)
+    """
     return np.expand_dims(np.asarray(x), axis=dim)
 
 def show(M, transpose_it=False, decimals=3):
-    """Print a numpy matrix neatly, rounded to the given decimals.
+    """Print a 2D array neatly, rounded to a fixed number of decimals.
 
-    If transpose_it is True, the matrix is displayed transposed. Use this to
-    display an array of column vectors (like A) as the matrix it represents.
+    Parameters
+    ----------
+    M : array_like, shape (m, n)
+        The matrix to display.
+    transpose_it : bool, default False
+        If True, display M transposed. Use this to show an array of
+        column vectors (like A) as the matrix it represents.
+    decimals : int, default 3
+        Number of digits shown after the decimal point.
+
+    Returns
+    -------
+    None
+        The matrix is printed to stdout, one bracketed line per row, with
+        every entry right-aligned to a common width.
     """
     M = np.asarray(M)
     if transpose_it:
@@ -102,17 +248,49 @@ def show(M, transpose_it=False, decimals=3):
         print("[ " + "  ".join(c.rjust(width) for c in row) + " ]")
 
 def generate_hilbert_matrix(n):
-    """Generates an n x n Hilbert matrix as a numpy array."""
+    """Generate the n x n Hilbert matrix.
+
+    Parameters
+    ----------
+    n : int
+        Size of the matrix.
+
+    Returns
+    -------
+    ndarray, shape (n, n)
+        H[i, j] = 1 / (i + j + 1), using 0-based indices.
+
+    Notes
+    -----
+    Hilbert matrices are famously ill-conditioned, which makes them a
+    good stress test for the QR algorithms in this file.
+    """
     i, j = np.indices((n, n))
     # Element at row i, column j is 1 / (i + j + 1)
     return 1.0 / (i + j + 1)
 
 def orthogonal_complement_vector(Q, m):
-    """Unit vector in R^m orthogonal to every row of Q (requires Q.shape[0] < m).
+    """Find a unit vector in R^m orthogonal to every row of Q.
 
-    Q is a k x m numpy array whose ROWS are orthonormal vectors (k may be 0).
+    Parameters
+    ----------
+    Q : array_like, shape (k, m)
+        Matrix whose ROWS are orthonormal vectors. k may be 0, and must
+        satisfy k < m.
+    m : int
+        Dimension of the ambient space.
+
+    Returns
+    -------
+    ndarray, shape (m,)
+        A unit vector orthogonal to span(Q).
+
+    Notes
+    -----
     Tries each standard basis vector, projects out span(Q) (twice, for
-    stability), and keeps the candidate with the largest leftover norm.
+    numerical stability), and keeps the candidate with the largest
+    leftover norm. If k >= m there is no such vector and the leftover
+    norms are all ~0; no error is raised, so the caller must ensure k < m.
     """
     Q = np.asarray(Q, dtype=float).reshape(-1, m)
     U = np.eye(m)  # row k is the k-th standard basis vector
@@ -123,7 +301,16 @@ def orthogonal_complement_vector(Q, m):
     return U[k] / norms[k]
 
 def givens_rotator(A):
-    """FIXME"""
+    """FIXME
+
+    Parameters
+    ----------
+    FIXME
+
+    Returns
+    -------
+    FIXME
+    """
     pass
 
 
@@ -144,12 +331,34 @@ def givens_rotator(A):
 
 
 def qr_classical_gram_schmidt(A, tol=1e-10):
-    """Full QR via classical Gram-Schmidt.
+    """Full QR factorization via classical Gram-Schmidt.
 
-    A is an m x n numpy array.
-    Returns (Q, R), both numpy arrays:
-      Q - m x m orthogonal matrix
-      R - m x n upper triangular matrix
+    Parameters
+    ----------
+    A : array_like, shape (m, n)
+        Matrix to factor.
+    tol : float, default 1e-10
+        A column is treated as linearly dependent on the previous ones if
+        its leftover norm after projection is <= tol * (its original norm).
+
+    Returns
+    -------
+    Q : ndarray, shape (m, m)
+        Orthogonal matrix.
+    R : ndarray, shape (m, n)
+        Upper triangular matrix, with A = Q @ R.
+
+    Notes
+    -----
+    Every projection coefficient uses the ORIGINAL column of A. This is
+    the classical variant, which loses orthogonality on ill-conditioned
+    inputs (e.g. Hilbert matrices); see qr_modified_gram_schmidt for a
+    more stable version.
+
+    For a dependent (or zero) column, R[k, j] is set to 0 and a new
+    orthonormal direction is chosen with orthogonal_complement_vector so
+    Q stays orthogonal. If n < m, Q is likewise completed to a full
+    m x m orthogonal matrix.
     """
     A = np.asarray(A, dtype=float)
     m, n = A.shape
@@ -187,12 +396,32 @@ def qr_classical_gram_schmidt(A, tol=1e-10):
     return Qrows.T, R
 
 def qr_modified_gram_schmidt(A, tol=1e-10):
-    """Full QR via modified Gram-Schmidt.
+    """Full QR factorization via modified Gram-Schmidt.
 
-    A is an m x n numpy array.
-    Returns (Q, R), both numpy arrays:
-      Q - m x m orthogonal matrix
-      R - m x n upper triangular matrix
+    Parameters
+    ----------
+    A : array_like, shape (m, n)
+        Matrix to factor.
+    tol : float, default 1e-10
+        A column is treated as linearly dependent on the previous ones if
+        its leftover norm after projection is <= tol * (its original norm).
+
+    Returns
+    -------
+    Q : ndarray, shape (m, m)
+        Orthogonal matrix.
+    R : ndarray, shape (m, n)
+        Upper triangular matrix, with A = Q @ R.
+
+    Notes
+    -----
+    As soon as q_i is found, its component is removed from every
+    remaining column. This is more numerically stable than classical
+    Gram-Schmidt, though still less so than Householder.
+
+    For a dependent (or zero) column, R[i, i] is left as 0 and a new
+    orthonormal direction is chosen with orthogonal_complement_vector.
+    If n < m, Q is likewise completed to a full m x m orthogonal matrix.
     """
     A = np.asarray(A, dtype=float)
     m, n = A.shape
@@ -224,12 +453,32 @@ def qr_modified_gram_schmidt(A, tol=1e-10):
 
 
 def qr_householder_transform(A, tol=1e-10):
-    """Full QR via Householder reflections.
+    """Full QR factorization via Householder reflections.
 
-    A is an m x n numpy array.
-    Returns (Q, R), both numpy arrays:
-      Q - m x m orthogonal matrix
-      R - m x n upper triangular matrix
+    Parameters
+    ----------
+    A : array_like, shape (m, n)
+        Matrix to factor.
+    tol : float, default 1e-10
+        A column whose part on and below the diagonal has norm
+        <= tol * max(|A|) is treated as already zero and skipped.
+
+    Returns
+    -------
+    Q : ndarray, shape (m, m)
+        Orthogonal matrix.
+    R : ndarray, shape (m, n)
+        Upper triangular matrix, with A = Q @ R.
+
+    Notes
+    -----
+    Each step reflects column k onto a multiple of e_k, choosing the sign
+    of alpha to match x[0] to avoid cancellation. Q is accumulated
+    explicitly. This is the most stable of the three QR routines here.
+
+    Entries of R below the diagonal are cleaned to exact zeros, and signs
+    are normalized so that diag(R) >= 0 (by flipping row i of R and
+    column i of Q), matching the Gram-Schmidt routines.
     """
     A = np.asarray(A, dtype=float)
     m, n = A.shape
@@ -283,12 +532,37 @@ def qr_householder_transform(A, tol=1e-10):
 ###################################
 
 def tall_upper_triangular_solver(U, b, tol=1e-10):
-    """Solve Ux = b by back-substitution, U an m x n upper triangular matrix, m >= n.
+    """Solve Ux = b by back-substitution, for tall upper triangular U.
 
-    U - m x n numpy array (entries below the diagonal assumed zero)
-    b - m x 1 numpy column vector
-    Returns x as an n x 1 numpy column vector.
-    Raises ValueError if U is not tall or the system is inconsistent.
+    Parameters
+    ----------
+    U : array_like, shape (m, n), m >= n
+        Upper triangular matrix. Entries below the diagonal are assumed
+        to be zero and are never read.
+    b : array_like, shape (m, 1)
+        Right-hand side, as a column vector.
+    tol : float, default 1e-10
+        Threshold below which a diagonal entry of U, or an entry of b in
+        the zero rows of U, is treated as zero.
+
+    Returns
+    -------
+    ndarray, shape (n, 1)
+        The solution x, as a column vector.
+
+    Raises
+    ------
+    ValueError
+        If U is not tall (m < n), or if the system is inconsistent.
+
+    Notes
+    -----
+    Rows n..m-1 of U are zero, so b must vanish there (within tol) or the
+    system has no solution.
+
+    If a diagonal entry U[k, k] is ~0 and the equation is still
+    consistent, x[k] is a free variable and is set to 0, so the returned
+    solution is not unique in that case.
     """
     U = np.asarray(U, dtype=float)
     b = np.asarray(b, dtype=float)
@@ -313,12 +587,34 @@ def tall_upper_triangular_solver(U, b, tol=1e-10):
     return x
 
 def wide_lower_triangular_solver(L, b, tol=1e-10):
-    """Solve Lx = b by forward substitution, L an m x n lower triangular matrix, n >= m.
+    """Solve Lx = b by forward substitution, for wide lower triangular L.
 
-    L - m x n numpy array (entries above the diagonal assumed zero)
-    b - m x 1 numpy column vector
-    Returns x as an n x 1 numpy column vector.
-    Raises ValueError if L is not wide or the system is inconsistent.
+    Parameters
+    ----------
+    L : array_like, shape (m, n), n >= m
+        Lower triangular matrix. Entries above the diagonal are assumed
+        to be zero and are never read.
+    b : array_like, shape (m, 1)
+        Right-hand side, as a column vector.
+    tol : float, default 1e-10
+        Threshold below which a diagonal entry of L is treated as zero.
+
+    Returns
+    -------
+    ndarray, shape (n, 1)
+        The solution x, as a column vector.
+
+    Raises
+    ------
+    ValueError
+        If L is not wide (n < m), or if the system is inconsistent.
+
+    Notes
+    -----
+    The system is underdetermined when n > m. The free variables
+    x[m:] are set to 0, so the returned solution is the one supported on
+    the first m coordinates. The same convention applies to any x[k] with
+    L[k, k] ~ 0 whose equation is still consistent.
     """
     L = np.asarray(L, dtype=float)
     b = np.asarray(b, dtype=float)
@@ -339,13 +635,34 @@ def wide_lower_triangular_solver(L, b, tol=1e-10):
     return x
 
 def solve_tridiagonal(L, M, U, b, tol=1e-10):
-    """Solve the system Tx = b where T is assumed to be a square tridiagonal matrix
+    """Solve Tx = b, where T is a square tridiagonal matrix.
 
-    FIXME
-    b - nx1 numpy column vector
-    Returns x as a nx1 numpy column vector
-    Raises ValueError if system is inconsistent
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal:   L[i] = T[i+1, i]
+    M : array_like, shape (n,)
+        Main diagonal:  M[i] = T[i, i]
+    U : array_like, shape (n-1,)
+        Super-diagonal: U[i] = T[i, i+1]
+    b : array_like, shape (n, 1)
+        Right-hand side, as a column vector.
+    tol : float, default 1e-10
+        FIXME: decide what this threshold applies to (e.g. pivots).
+
+    Returns
+    -------
+    ndarray, shape (n, 1)
+        The solution x, as a column vector.
+
+    Raises
+    ------
+    ValueError
+        If the system is inconsistent.
+
+    Notes
+    -----
+    FIXME: not yet implemented. The conventions for L, M, U match
+    matmul_tridiagonal_rows, so T @ x should reproduce b.
     """
     pass
-
-
