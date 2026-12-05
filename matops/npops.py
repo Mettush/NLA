@@ -7,8 +7,6 @@ This library is a side effect from my journey in Professor Jianliang's class on 
 
 THINGS TO DO:
     * givens_rotator needs to be implemented
-    * solve_tridiagonal needs to be implemented
-    * pivoting for solve_tridiagonal (so M can contain zero-like entries) needs to be implemented
 """
 
 import numpy as np
@@ -47,52 +45,6 @@ def matmul_rows(A, B):
     """
     assert A.shape[1] == B.shape[0], "Incompatible dimensions"
     return A @ B
-
-def matmul_tridiagonal_rows(L, M, U, B):
-    """Compute T @ B, where T is the n x n tridiagonal matrix defined by
-    its three diagonals.
-
-    The matrix T is never built, so the cost is O(n * m) rather than
-    O(n^2 * m).
-
-    Parameters
-    ----------
-    L : array_like, shape (n-1,)
-        Sub-diagonal:   L[i] = T[i+1, i]
-    M : array_like, shape (n,)
-        Main diagonal:  M[i] = T[i, i]
-    U : array_like, shape (n-1,)
-        Super-diagonal: U[i] = T[i, i+1]
-    B : array_like, shape (n,) or (n, m)
-        The tridiagonal matrix acts on axis 0 of B.
-
-    Returns
-    -------
-    ndarray, same shape as B
-        Row i of the result is
-        L[i-1] * B[i-1] + M[i] * B[i] + U[i] * B[i+1],
-        with terms that fall outside the matrix omitted.
-
-    Raises
-    ------
-    ValueError
-        If the lengths of L, M, U, and B are inconsistent.
-
-    Notes
-    -----
-    L, M, and U are plain 1D vectors; each holds one value per row of B,
-    so there is only one sensible way to apply them and no reshaping is
-    needed on the caller's side. A 1D B is treated as a single column.
-    """
-
-    B = np.asarray(B)
-    shape = (-1,) + (1,) * (B.ndim - 1) # either (-1,1) or (-1,), the latter will leave vec as is and the former wraps vec entries
-    L, M, U = (np.asarray(x).reshape(shape) for x in (L, M, U)) # does the reshaping
-
-    C = (M * B).astype(np.result_type(L, M, U, B), copy=False) # allows the handling of complex data type
-    C[1:] += L * B[:-1] # broadcasting
-    C[:-1] += U * B[1:]
-    return C
 
 def transpose(M):
     """Transpose of a matrix.
@@ -637,6 +589,66 @@ def wide_lower_triangular_solver(L, b, tol=1e-10):
 
     return x
 
+###################################
+# TRIDIAGONAL ALGORITHMS
+#
+#
+#
+#
+#
+#
+#
+# empty space to do whatever you want
+#
+#
+###################################
+
+def matmul_tridiagonal_rows(L, M, U, B):
+    """Compute T @ B, where T is the n x n tridiagonal matrix defined by
+    its three diagonals.
+
+    The matrix T is never built, so the cost is O(n * m) rather than
+    O(n^2 * m).
+
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal:   L[i] = T[i+1, i]
+    M : array_like, shape (n,)
+        Main diagonal:  M[i] = T[i, i]
+    U : array_like, shape (n-1,)
+        Super-diagonal: U[i] = T[i, i+1]
+    B : array_like, shape (n,) or (n, m)
+        The tridiagonal matrix acts on axis 0 of B.
+
+    Returns
+    -------
+    ndarray, same shape as B
+        Row i of the result is
+        L[i-1] * B[i-1] + M[i] * B[i] + U[i] * B[i+1],
+        with terms that fall outside the matrix omitted.
+
+    Raises
+    ------
+    ValueError
+        If the lengths of L, M, U, and B are inconsistent.
+
+    Notes
+    -----
+    L, M, and U are plain 1D vectors; each holds one value per row of B,
+    so there is only one sensible way to apply them and no reshaping is
+    needed on the caller's side. A 1D B is treated as a single column.
+    """
+
+    B = np.asarray(B)
+    shape = (-1,) + (1,) * (B.ndim - 1) # either (-1,1) or (-1,), the latter will leave vec as is and the former wraps vec entries
+    L, M, U = (np.asarray(x).reshape(shape) for x in (L, M, U)) # does the reshaping
+
+    C = (M * B).astype(np.result_type(L, M, U, B), copy=False) # allows the handling of complex data type
+    C[1:] += L * B[:-1] # broadcasting
+    C[:-1] += U * B[1:]
+    return C
+
 def solve_tridiagonal(L, M, U, b, tol=10e-10):
     """Solve Tx = b, where T is a square tridiagonal matrix.
 
@@ -698,3 +710,209 @@ def solve_tridiagonal(L, M, U, b, tol=10e-10):
         U[i] = 0
 
     return x
+
+def cholesky_tridiagonal(L, M):
+    """Cholesky factorization B = F F' of a symmetric positive definite
+    tridiagonal matrix.
+
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal of B (equal to the super-diagonal, since B is
+        symmetric):  L[i] = B[i+1, i] = B[i, i+1]
+    M : array_like, shape (n,)
+        Main diagonal of B:  M[i] = B[i, i]
+
+    Returns
+    -------
+    LF : ndarray, shape (n-1,)
+        Sub-diagonal of F:  LF[i] = F[i+1, i]
+    MF : ndarray, shape (n,)
+        Main diagonal of F:  MF[i] = F[i, i]
+
+    Raises
+    ------
+    ValueError
+        If a non-positive pivot is encountered, meaning B is not
+        positive definite.
+
+    Notes
+    -----
+    F is lower bidiagonal, so only two arrays are needed to store it.
+    The recurrences are
+
+        MF[0]   = sqrt(M[0])
+        LF[i-1] = L[i-1] / MF[i-1]
+        MF[i]   = sqrt(M[i] - LF[i-1]**2)
+
+    The cost is O(n) in time and memory. Symmetry is assumed, not
+    checked: only L (not the super-diagonal) is read.
+    """
+    L = np.asarray(L, dtype=float)
+    M = np.asarray(M, dtype=float)
+    n = M.shape[0]
+
+    MF = np.zeros(n)
+    LF = np.zeros(n - 1)
+
+    if M[0] <= 0:
+        raise ValueError("Matrix is not positive definite (non-positive pivot at row 0)")
+    MF[0] = np.sqrt(M[0])
+
+    for i in range(1, n):
+        LF[i - 1] = L[i - 1] / MF[i - 1]
+        pivot = M[i] - LF[i - 1] ** 2
+        if pivot <= 0:
+            raise ValueError(f"Matrix is not positive definite (non-positive pivot at row {i})")
+        MF[i] = np.sqrt(pivot)
+
+    return LF, MF
+
+
+def matmul_cholesky_factor(LF, MF, v):
+    """Compute F v, where F is a lower bidiagonal Cholesky factor.
+
+    Parameters
+    ----------
+    LF : array_like, shape (n-1,)
+        Sub-diagonal of F:  LF[i] = F[i+1, i]
+    MF : array_like, shape (n,)
+        Main diagonal of F:  MF[i] = F[i, i]
+    v : array_like, shape (n,)
+        Vector to multiply.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The product F v, where
+        (F v)[i] = MF[i] * v[i] + LF[i-1] * v[i-1].
+
+    Notes
+    -----
+    F is never formed, so the cost is O(n).
+    """
+    v = np.asarray(v, dtype=float)
+    out = MF * v
+    out[1:] += LF * v[:-1]
+    return out
+
+
+def matmul_cholesky_factor_transpose(LF, MF, v):
+    """Compute F' v, where F is a lower bidiagonal Cholesky factor.
+
+    Parameters
+    ----------
+    LF : array_like, shape (n-1,)
+        Sub-diagonal of F (which is the super-diagonal of F').
+    MF : array_like, shape (n,)
+        Main diagonal of F.
+    v : array_like, shape (n,)
+        Vector to multiply.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The product F' v, where
+        (F' v)[i] = MF[i] * v[i] + LF[i] * v[i+1].
+
+    Notes
+    -----
+    F' is upper bidiagonal. Neither F nor F' is formed, so the cost is
+    O(n).
+    """
+    v = np.asarray(v, dtype=float)
+    out = MF * v
+    out[:-1] += LF * v[1:]
+    return out
+
+
+def solve_cholesky_factor(LF, MF, b):
+    """Solve F x = b by forward substitution, where F is a lower
+    bidiagonal Cholesky factor.
+
+    Parameters
+    ----------
+    LF : array_like, shape (n-1,)
+        Sub-diagonal of F.
+    MF : array_like, shape (n,)
+        Main diagonal of F. Must be non-zero (guaranteed when F comes
+        from cholesky_tridiagonal).
+    b : array_like, shape (n,)
+        Right-hand side.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The solution x = F^-1 b.
+
+    Notes
+    -----
+    Costs O(n); F^-1 is never formed.
+    """
+    b = np.asarray(b, dtype=float)
+    n = len(MF)
+    x = np.zeros(n)
+    x[0] = b[0] / MF[0]
+    for i in range(1, n):
+        x[i] = (b[i] - LF[i - 1] * x[i - 1]) / MF[i]
+    return x
+
+
+def solve_cholesky_factor_transpose(LF, MF, b):
+    """Solve F' x = b by back substitution, where F is a lower
+    bidiagonal Cholesky factor.
+
+    Parameters
+    ----------
+    LF : array_like, shape (n-1,)
+        Sub-diagonal of F (the super-diagonal of F').
+    MF : array_like, shape (n,)
+        Main diagonal of F. Must be non-zero (guaranteed when F comes
+        from cholesky_tridiagonal).
+    b : array_like, shape (n,)
+        Right-hand side.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The solution x = F'^-1 b.
+
+    Notes
+    -----
+    Costs O(n); F'^-1 is never formed.
+    """
+    b = np.asarray(b, dtype=float)
+    n = len(MF)
+    x = np.zeros(n)
+    x[-1] = b[-1] / MF[-1]
+    for i in range(n - 2, -1, -1):
+        x[i] = (b[i] - LF[i] * x[i + 1]) / MF[i]
+    return x
+
+def solve_cholesky_tridiagonal(L, M, b):
+    """Solve B x = b for a symmetric positive definite tridiagonal B,
+    using its Cholesky factorization.
+
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal of B (equal to its super-diagonal).
+    M : array_like, shape (n,)
+        Main diagonal of B.
+    b : array_like, shape (n,)
+        Right-hand side.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        The solution x.
+
+    Notes
+    -----
+    Factors B = F F', then solves F y = b followed by F' x = y.
+    If you solve with the same B many times, call cholesky_tridiagonal
+    once and reuse LF, MF with the two triangular solvers instead.
+    """
+    LF, MF = cholesky_tridiagonal(L, M)
+    y = solve_cholesky_factor(LF, MF, b)
+    return solve_cholesky_factor_transpose(LF, MF, y)
