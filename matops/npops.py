@@ -255,7 +255,7 @@ def orthogonal_complement_vector(Q, m):
     k = int(np.argmax(norms))
     return U[k] / norms[k]
 
-def givens_rotator(A):
+def qr_tridiagonal_givens(L,M,U):
     """FIXME
 
     Parameters
@@ -916,3 +916,53 @@ def solve_cholesky_tridiagonal(L, M, b):
     LF, MF = cholesky_tridiagonal(L, M)
     y = solve_cholesky_factor(LF, MF, b)
     return solve_cholesky_factor_transpose(LF, MF, y)
+
+def qr_tridiagonal_givens(L, M, U):
+    """QR of a tridiagonal matrix T from its diagonals.
+    
+    Parameters
+    ----------
+    L : array_like, shape (n-1,)
+        Sub-diagonal of T.
+    M : array_like, shape (n,1)
+        Main-diagonal of T.
+    U : array_like, shape(n-1,)
+        Super-diagonal of T.
+    
+    Returns
+    -------
+    Q : ndarray, shape (n,n)
+        Upper Hessenberg matrix
+    R : ndarray, shape (n,n)
+        Upper triagonal matrix with bandwidth
+    
+    Notes
+    -----
+    Costs O(n^2); speedup possible by utilizing structures of
+    tridiagonal matrix T and Givens rotators.
+    """
+    L, M, U = (np.asarray(v, dtype=float) for v in (L, M, U))
+    n = len(M)
+    r0, r1, r2 = np.empty(n), np.empty(n - 1), np.zeros(max(n - 2, 0))
+    Q = np.eye(n)
+
+    a, b = M[0], U[0]          # active row k: entries at columns k, k+1
+    for k in range(n - 1):
+        r = np.hypot(a, L[k])
+        c, s = (a / r, -L[k] / r) if r else (1.0, 0.0)
+
+        r0[k] = r
+        r1[k] = c * b - s * M[k + 1]
+        a_next = s * b + c * M[k + 1]
+        if k < n - 2:
+            r2[k] = -s * U[k + 1]
+            b = c * U[k + 1]
+        a = a_next
+
+        qk, qk1 = Q[:k + 2, k].copy(), Q[:k + 2, k + 1].copy()
+        Q[:k + 2, k] = c * qk - s * qk1
+        Q[:k + 2, k + 1] = s * qk + c * qk1
+    r0[-1] = a
+
+    R = np.diag(r0) + np.diag(r1, 1) + np.diag(r2, 2)
+    return Q, R
