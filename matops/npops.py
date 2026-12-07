@@ -5,8 +5,6 @@ This is a small little library which contains some useful functions for a pletho
 
 This library is a side effect from my journey in Professor Jianliang's class on Numerical Linear Algebra (NLA)
 
-THINGS TO DO:
-    * givens_rotator needs to be implemented
 """
 
 import numpy as np
@@ -254,20 +252,6 @@ def orthogonal_complement_vector(Q, m):
     norms = np.linalg.norm(U, axis=1)
     k = int(np.argmax(norms))
     return U[k] / norms[k]
-
-def qr_tridiagonal_givens(L,M,U):
-    """FIXME
-
-    Parameters
-    ----------
-    FIXME
-
-    Returns
-    -------
-    FIXME
-    """
-    pass
-
 
 
 ###################################
